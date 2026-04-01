@@ -76,6 +76,26 @@ const TRANSLATIONS = {
     notTriggered: "未触发",
     proTip: "专业建议",
     valueInsights: "亚盘价值数据洞察",
+    analysisNeedsRun: "请先导入数据并执行回测，价值分析会基于当前回测结果生成。",
+    blacklistTitle: "联赛黑名单",
+    blacklistEmpty: "当前未拉黑任何联赛",
+    clearBlacklist: "清空黑名单",
+    addBlacklist: "拉黑",
+    removeBlacklist: "移除",
+    blacklistCandidate: "黑名单候选",
+    analysisUsesCurrentResults: "基于当前回测结果统计，结构筛选会同步生效。",
+    sample: "样本",
+    profit: "净收益",
+    group: "分组",
+    entryScore: "下注比分",
+    entryMinuteBucket: "下注分钟区间",
+    openingOuBucket: "开盘大小球区间",
+    openingAhBucket: "开盘亚盘深浅",
+    entryLineBucket: "下注盘口区间",
+    entryOddsBucket: "下注赔率区间",
+    oddsDeltaBucket: "相对开盘水位变化",
+    zeroZeroDimension: "0-0 与非 0-0",
+    unknown: "未知",
     active: "激活",
     calculator: "计算器",
     trailingDuration: "落后持续时间 (分)",
@@ -167,6 +187,26 @@ const TRANSLATIONS = {
     notTriggered: "Not Triggered",
     proTip: "Pro Tip",
     valueInsights: "Value Data Insights for AH",
+    analysisNeedsRun: "Upload data and run a backtest first. Value analysis is generated from the current run.",
+    blacklistTitle: "League Blacklist",
+    blacklistEmpty: "No blacklisted leagues",
+    clearBlacklist: "Clear Blacklist",
+    addBlacklist: "Blacklist",
+    removeBlacklist: "Remove",
+    blacklistCandidate: "Blacklist Candidates",
+    analysisUsesCurrentResults: "Built from the current backtest results. Structural filters also apply here.",
+    sample: "Sample",
+    profit: "Net Profit",
+    group: "Group",
+    entryScore: "Entry Score",
+    entryMinuteBucket: "Entry Minute Bucket",
+    openingOuBucket: "Opening O/U Bucket",
+    openingAhBucket: "Opening AH Depth",
+    entryLineBucket: "Entry Line Bucket",
+    entryOddsBucket: "Entry Odds Bucket",
+    oddsDeltaBucket: "Odds Delta vs Open",
+    zeroZeroDimension: "0-0 vs Non-0-0",
+    unknown: "Unknown",
     active: "Active",
     calculator: "Calc",
     trailingDuration: "Trailing Duration (Min)",
@@ -962,6 +1002,119 @@ function computeMaxOutcomeStreakSegmentWithinDays(
   };
 }
 
+type AnalysisRow = {
+  label: string;
+  sample: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  roi: number;
+  netProfit: number;
+};
+
+function parseOuLineToNumber(line?: string): number | null {
+  if (!line) return null;
+  const trimmed = line.trim();
+  if (!trimmed || trimmed === '封') return null;
+  const direct = Number(trimmed);
+  if (Number.isFinite(direct)) return direct;
+  const parts = trimmed.split('/').map((part) => Number(part.trim()));
+  if (parts.length === 2 && parts.every((part) => Number.isFinite(part))) {
+    return (parts[0] + parts[1]) / 2;
+  }
+  return null;
+}
+
+function bucketEntryMinute(minute: number): string {
+  if (!Number.isFinite(minute)) return '未知';
+  if (minute < 70) return '<70';
+  if (minute <= 74) return '70-74';
+  if (minute <= 79) return '75-79';
+  if (minute <= 84) return '80-84';
+  return '85+';
+}
+
+function bucketEntryOdds(odds?: number): string {
+  if (!Number.isFinite(odds ?? NaN)) return '未知';
+  if ((odds ?? 0) < 0.9) return '0.75-0.89';
+  if ((odds ?? 0) < 1.0) return '0.90-0.99';
+  if ((odds ?? 0) < 1.1) return '1.00-1.09';
+  return '1.10+';
+}
+
+function bucketEntryLine(line?: string): string {
+  const value = parseOuLineToNumber(line);
+  if (value === null) return '未知';
+  if (value <= 0.5) return '<=0.5';
+  if (value <= 1.5) return '0.75-1.5';
+  if (value <= 2.5) return '1.75-2.5';
+  return '>2.5';
+}
+
+function bucketOpeningOu(line?: string): string {
+  const value = parseOuLineToNumber(line);
+  if (value === null) return '未知';
+  if (value <= 2.0) return '<=2.0';
+  if (value <= 2.5) return '2.25-2.5';
+  if (value <= 3.0) return '2.75-3.0';
+  return '>3.0';
+}
+
+function bucketOpeningAsian(match: MatchData): string {
+  const value = Math.abs(parseAsianLineToHdpValue(match.opening_asian_line) ?? match.inferred_hdp ?? 0);
+  if (!Number.isFinite(value)) return '未知';
+  if (value <= 0.25) return '0-0.25';
+  if (value <= 0.75) return '0.5-0.75';
+  if (value <= 1.5) return '1.0-1.5';
+  return '1.75+';
+}
+
+function bucketOddsDeltaVsOpen(result: BacktestResult): string {
+  const openOdds = result.match.opening_ou_over_odds;
+  const entryOdds = result.entryOdds;
+  if (!Number.isFinite(openOdds ?? NaN) || !Number.isFinite(entryOdds ?? NaN)) return '未知';
+  const delta = (entryOdds ?? 0) - (openOdds ?? 0);
+  if (delta <= -0.08) return '<=-0.08';
+  if (delta < 0) return '(-0.08,0)';
+  if (delta <= 0.08) return '[0,0.08]';
+  return '>0.08';
+}
+
+function bucketZeroZero(result: BacktestResult): string {
+  return result.scoreAtTrigger.home === 0 && result.scoreAtTrigger.away === 0 ? '0-0' : '非0-0';
+}
+
+function createAnalysisRows(
+  rows: BacktestResult[],
+  getLabel: (result: BacktestResult) => string
+): AnalysisRow[] {
+  const grouped = new Map<string, { sample: number; wins: number; netProfit: number }>();
+
+  for (const result of rows) {
+    const rawLabel = getLabel(result);
+    const label = rawLabel && rawLabel.trim() ? rawLabel.trim() : '未知';
+    const current = grouped.get(label) ?? { sample: 0, wins: 0, netProfit: 0 };
+    current.sample += 1;
+    if (result.isWin) current.wins += 1;
+    current.netProfit += result.isWin ? (result.entryOdds ?? 0) : -1;
+    grouped.set(label, current);
+  }
+
+  return Array.from(grouped.entries())
+    .map(([label, value]) => {
+      const losses = value.sample - value.wins;
+      return {
+        label,
+        sample: value.sample,
+        wins: value.wins,
+        losses,
+        winRate: value.sample > 0 ? (value.wins / value.sample) * 100 : 0,
+        roi: value.sample > 0 ? (value.netProfit / value.sample) * 100 : 0,
+        netProfit: value.netProfit,
+      };
+    });
+}
+
 async function fetchPresets(): Promise<StrategyPreset[]> {
   const response = await fetch('/api/strategy-presets');
   if (!response.ok) {
@@ -1018,6 +1171,7 @@ const DEFAULT_CONFIG: StrategyConfig = {
   enableTrailingStrategy: true,
   enableLeadingStrategy: false,
   leadingMaxGoals: 1,
+  leagueBlacklist: [],
   requireRedCardForOpponent: false,
   trailingDurationRange: [0, 90],
   resetTrailingDurationOnFavoriteGoal: false,
@@ -1056,6 +1210,15 @@ function normalizeStrategyConfig(config?: StrategyConfig | null): StrategyConfig
     ...DEFAULT_CONFIG,
     ...config,
     hdpMatrix: normalizedMatrix,
+    leagueBlacklist: Array.isArray(config?.leagueBlacklist)
+      ? Array.from(
+          new Set(
+            config!.leagueBlacklist
+              .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+              .map((item) => item.trim())
+          )
+        )
+      : [],
     zeroZeroFilter: {
       ...DEFAULT_CONFIG.zeroZeroFilter,
       ...(config?.zeroZeroFilter ?? {}),
@@ -1385,10 +1548,18 @@ export default function App() {
     window.setTimeout(async () => {
       const backtestResults: BacktestResult[] = [];
       const chunkSize = 500;
+      const leagueBlacklist = new Set(
+        (config.leagueBlacklist ?? [])
+          .map((league) => league.trim())
+          .filter(Boolean)
+      );
+      const candidateMatches = leagueBlacklist.size > 0
+        ? matches.filter((match) => !leagueBlacklist.has(getMatchLeagueValue(match)))
+        : matches;
 
       try {
-        for (let index = 0; index < matches.length; index += chunkSize) {
-          const chunk = matches.slice(index, index + chunkSize);
+        for (let index = 0; index < candidateMatches.length; index += chunkSize) {
+          const chunk = candidateMatches.slice(index, index + chunkSize);
 
           for (const match of chunk) {
             try {
@@ -1542,6 +1713,98 @@ export default function App() {
     };
   }, [filteredResults, triggeredResultsForStreaks, streakSegments]);
 
+  const analysisSourceResults = useMemo(() => {
+    return results
+      .filter((result) => result.isTriggered)
+      .filter((result) => {
+        if (selectedCountry !== 'all' && getResolvedCountryKey(result.match) !== selectedCountry) return false;
+        if (selectedLeague !== 'all' && getMatchLeagueValue(result.match) !== selectedLeague) return false;
+        if (selectedSeason !== 'all' && result.match.season !== selectedSeason) return false;
+        if (selectedLeagueLevel !== 'all' && getResolvedLeagueLevelKey(result.match) !== selectedLeagueLevel) return false;
+        return true;
+      });
+  }, [results, selectedCountry, selectedLeague, selectedSeason, selectedLeagueLevel]);
+
+  const analysisLeagueRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => getMatchLeagueLabel(result.match, lang))
+      .sort((a, b) => a.roi - b.roi || a.netProfit - b.netProfit || b.sample - a.sample || a.label.localeCompare(b.label, lang === 'zh' ? 'zh-CN' : 'en'));
+  }, [analysisSourceResults, lang]);
+
+  const analysisCountryRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => getMatchCountryLabel(result.match, lang))
+      .sort((a, b) => a.roi - b.roi || a.netProfit - b.netProfit || b.sample - a.sample || a.label.localeCompare(b.label, lang === 'zh' ? 'zh-CN' : 'en'));
+  }, [analysisSourceResults, lang]);
+
+  const analysisLeagueLevelRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => getLeagueLevelDisplayName(getResolvedLeagueLevelKey(result.match), lang))
+      .sort((a, b) => a.roi - b.roi || a.netProfit - b.netProfit || b.sample - a.sample || a.label.localeCompare(b.label, lang === 'zh' ? 'zh-CN' : 'en'));
+  }, [analysisSourceResults, lang]);
+
+  const analysisEntryScoreRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => `${result.scoreAtTrigger.home}-${result.scoreAtTrigger.away}`)
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisEntryMinuteRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketEntryMinute(result.triggerTime))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisOpeningOuRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketOpeningOu(result.match.opening_ou_line))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisOpeningAsianRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketOpeningAsian(result.match))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisEntryLineRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketEntryLine(result.targetLine))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisEntryOddsRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketEntryOdds(result.entryOdds))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisOddsDeltaRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketOddsDeltaVsOpen(result))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const analysisZeroZeroRows = useMemo(() => {
+    return createAnalysisRows(analysisSourceResults, (result) => bucketZeroZero(result))
+      .sort((a, b) => b.roi - a.roi || b.netProfit - a.netProfit || b.sample - a.sample);
+  }, [analysisSourceResults]);
+
+  const blacklistCandidates = useMemo(() => {
+    return analysisLeagueRows.filter((row) => row.sample >= 20 && row.roi < 0 && row.netProfit < 0);
+  }, [analysisLeagueRows]);
+
+  const handleAddLeagueToBlacklist = (league: string) => {
+    setConfig((prev) => normalizeStrategyConfig({
+      ...prev,
+      leagueBlacklist: Array.from(new Set([...(prev.leagueBlacklist ?? []), league.trim()].filter(Boolean))),
+    }));
+  };
+
+  const handleRemoveLeagueFromBlacklist = (league: string) => {
+    setConfig((prev) => normalizeStrategyConfig({
+      ...prev,
+      leagueBlacklist: (prev.leagueBlacklist ?? []).filter((item) => item !== league),
+    }));
+  };
+
+  const handleClearLeagueBlacklist = () => {
+    setConfig((prev) => normalizeStrategyConfig({
+      ...prev,
+      leagueBlacklist: [],
+    }));
+  };
+
   const chartData = useMemo(() => {
     return [
       { name: t.wins, value: stats.wins },
@@ -1561,6 +1824,88 @@ export default function App() {
     setActiveTab('backtest');
     setFilterStatus('all');
     setFocusedStreakType((prev) => (prev === type ? null : type));
+  };
+
+  const renderAnalysisTable = (
+    title: string,
+    rows: AnalysisRow[],
+    options?: {
+      sortHint?: string;
+      limit?: number;
+      showBlacklistAction?: boolean;
+    }
+  ) => {
+    const limit = options?.limit ?? 12;
+    const visibleRows = rows.slice(0, limit);
+
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+            <p className="text-[11px] text-slate-500 mt-1">
+              {options?.sortHint ?? (lang === 'zh' ? '按 ROI 排序' : 'Sorted by ROI')}
+            </p>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">{t.sample}: {rows.length}</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-white text-[11px] text-slate-500 font-bold">
+                <th className="px-4 py-3 whitespace-nowrap">{t.group}</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">{t.sample}</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">{t.winRate}</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">{t.roi}</th>
+                <th className="px-4 py-3 whitespace-nowrap text-right">{t.profit}</th>
+                {options?.showBlacklistAction ? (
+                  <th className="px-4 py-3 whitespace-nowrap text-right">{t.blacklistTitle}</th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-[12px]">
+              {visibleRows.map((row) => {
+                const blacklisted = (config.leagueBlacklist ?? []).includes(row.label);
+                return (
+                  <tr key={`${title}-${row.label}`} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">{row.label}</td>
+                    <td className="px-4 py-3 text-right text-slate-600">{row.sample}</td>
+                    <td className="px-4 py-3 text-right text-slate-600">{row.winRate.toFixed(2)}%</td>
+                    <td className={cn("px-4 py-3 text-right font-semibold", row.roi > 0 ? "text-emerald-600" : row.roi < 0 ? "text-red-600" : "text-slate-600")}>
+                      {row.roi.toFixed(2)}%
+                    </td>
+                    <td className={cn("px-4 py-3 text-right font-semibold", row.netProfit > 0 ? "text-emerald-600" : row.netProfit < 0 ? "text-red-600" : "text-slate-600")}>
+                      {row.netProfit.toFixed(2)}
+                    </td>
+                    {options?.showBlacklistAction ? (
+                      <td className="px-4 py-3 text-right">
+                        {blacklisted ? (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLeagueFromBlacklist(row.label)}
+                            className="text-[11px] font-bold px-2 py-1 rounded border border-red-200 text-red-600 bg-red-50 hover:bg-red-100"
+                          >
+                            {t.removeBlacklist}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleAddLeagueToBlacklist(row.label)}
+                            className="text-[11px] font-bold px-2 py-1 rounded border border-slate-200 text-slate-700 bg-white hover:bg-slate-100"
+                          >
+                            {t.addBlacklist}
+                          </button>
+                        )}
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -2096,6 +2441,37 @@ export default function App() {
                 </div>
               </div>
 
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-[10px] text-slate-500 uppercase font-bold">{t.blacklistTitle}</label>
+                  <button
+                    type="button"
+                    onClick={handleClearLeagueBlacklist}
+                    disabled={(config.leagueBlacklist ?? []).length === 0}
+                    className="text-[10px] font-bold text-red-600 disabled:text-slate-300"
+                  >
+                    {t.clearBlacklist}
+                  </button>
+                </div>
+                {(config.leagueBlacklist ?? []).length === 0 ? (
+                  <div className="text-[11px] text-slate-400">{t.blacklistEmpty}</div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {(config.leagueBlacklist ?? []).map((league) => (
+                      <button
+                        key={league}
+                        type="button"
+                        onClick={() => handleRemoveLeagueFromBlacklist(league)}
+                        className="px-2 py-1 rounded-full bg-red-50 border border-red-100 text-[11px] font-medium text-red-700 hover:bg-red-100"
+                        title={t.removeBlacklist}
+                      >
+                        {league} ×
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center gap-2 px-1">
                 <input 
                   type="checkbox"
@@ -2428,38 +2804,161 @@ export default function App() {
             </div>
           ) : activeTab === 'analysis' ? (
             <div className="space-y-6">
-              <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
-                <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-                  <Zap className="w-6 h-6 text-amber-500" />
-                  {t.valueInsights}
-                </h2>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* ... (Existing Analysis Cards) ... */}
-                  <div className="p-6 rounded-2xl bg-slate-50 border border-slate-100 space-y-4">
-                    <div className="bg-indigo-100 w-10 h-10 rounded-lg flex items-center justify-center">
-                      <Target className="text-indigo-600 w-6 h-6" />
-                    </div>
-                    <h3 className="font-bold text-lg">xG (Expected Goals)</h3>
-                    <p className="text-sm text-slate-600 leading-relaxed">
-                      {lang === 'zh' 
-                        ? "当落后方的全场 xG 显著高于对手（如差值 > 1.0）时，说明进攻转化率暂时偏低，绝杀概率极高。在亚盘中，这通常意味着强队能至少追平或反超。"
-                        : "When a trailing team's total xG is significantly higher than the opponent's (e.g., diff > 1.0), it indicates temporary poor conversion. The probability of a late goal is extremely high."}
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <div className="flex items-start justify-between gap-4 mb-4">
+                  <div>
+                    <h2 className="text-2xl font-bold flex items-center gap-2">
+                      <Zap className="w-6 h-6 text-amber-500" />
+                      {t.valueInsights}
+                    </h2>
+                    <p className="text-sm text-slate-500 mt-2">
+                      {t.analysisUsesCurrentResults}
                     </p>
                   </div>
-
-                  <div className="p-6 rounded-2xl bg-slate-50 border border-slate-100 space-y-4">
-                    <div className="bg-amber-100 w-10 h-10 rounded-lg flex items-center justify-center">
-                      <AlertCircle className="text-amber-600 w-6 h-6" />
+                  <div className="grid grid-cols-2 gap-3 shrink-0">
+                    <div className="bg-slate-50 rounded-xl border border-slate-100 px-4 py-3 text-center min-w-[120px]">
+                      <div className="text-[11px] text-slate-500 font-bold">{t.triggered}</div>
+                      <div className="text-xl font-semibold text-slate-800 mt-1">{analysisSourceResults.length}</div>
                     </div>
-                    <h3 className="font-bold text-lg">{lang === 'zh' ? '红牌影响' : 'Red Card Impact'}</h3>
-                    <p className="text-sm text-slate-600 leading-relaxed">
-                      {lang === 'zh'
-                        ? "领先方的红牌是亚盘逆转的最强信号。统计显示，在 70 分钟后领先方少打一人，强队追平或反超的概率提升 65%。"
-                        : "A red card for the leading underdog is the strongest signal for an AH reversal. Favorites are 65% more likely to cover in this scenario after 70 mins."}
-                    </p>
+                    <div className="bg-slate-50 rounded-xl border border-slate-100 px-4 py-3 text-center min-w-[120px]">
+                      <div className="text-[11px] text-slate-500 font-bold">{t.blacklistTitle}</div>
+                      <div className="text-xl font-semibold text-red-600 mt-1">{(config.leagueBlacklist ?? []).length}</div>
+                    </div>
                   </div>
                 </div>
+
+                {analysisSourceResults.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-500">
+                    {t.analysisNeedsRun}
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      <div className="bg-slate-50 rounded-2xl border border-slate-100 p-5 space-y-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <h3 className="text-base font-semibold text-slate-800">{t.blacklistTitle}</h3>
+                          <span className="text-[11px] font-bold text-slate-500">{t.blacklistCandidate}</span>
+                        </div>
+                        {(config.leagueBlacklist ?? []).length === 0 ? (
+                          <div className="text-sm text-slate-400">{t.blacklistEmpty}</div>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {(config.leagueBlacklist ?? []).map((league) => (
+                              <button
+                                key={`analysis-blacklist-${league}`}
+                                type="button"
+                                onClick={() => handleRemoveLeagueFromBlacklist(league)}
+                                className="px-2.5 py-1 rounded-full bg-red-50 border border-red-100 text-[12px] font-medium text-red-700 hover:bg-red-100"
+                              >
+                                {league} ×
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="text-[11px] font-bold text-slate-500 mb-3">{t.blacklistCandidate}</div>
+                          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                            {blacklistCandidates.slice(0, 15).map((row) => {
+                              const blacklisted = (config.leagueBlacklist ?? []).includes(row.label);
+                              return (
+                                <div key={`candidate-${row.label}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                                  <div className="min-w-0">
+                                    <div className="text-sm font-medium text-slate-800 truncate">{row.label}</div>
+                                    <div className="text-[11px] text-slate-500">
+                                      {t.sample} {row.sample} · {t.roi} {row.roi.toFixed(2)}% · {t.profit} {row.netProfit.toFixed(2)}
+                                    </div>
+                                  </div>
+                                  {blacklisted ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveLeagueFromBlacklist(row.label)}
+                                      className="shrink-0 text-[11px] font-bold px-2 py-1 rounded border border-red-200 text-red-600 bg-red-50 hover:bg-red-100"
+                                    >
+                                      {t.removeBlacklist}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddLeagueToBlacklist(row.label)}
+                                      className="shrink-0 text-[11px] font-bold px-2 py-1 rounded border border-slate-200 text-slate-700 bg-white hover:bg-slate-100"
+                                    >
+                                      {t.addBlacklist}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {renderAnalysisTable(
+                        lang === 'zh' ? '联赛表现（最差优先）' : 'League Performance (Worst First)',
+                        analysisLeagueRows,
+                        {
+                          sortHint: lang === 'zh' ? '按 ROI 从低到高排序，方便直接找黑名单。' : 'Sorted by lowest ROI first to surface blacklist candidates.',
+                          limit: 15,
+                          showBlacklistAction: true,
+                        }
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      {renderAnalysisTable(lang === 'zh' ? '国家维度' : 'Countries', analysisCountryRows, {
+                        sortHint: lang === 'zh' ? '按 ROI 从低到高排序，辅助判断是否为国家层面失效。' : 'Sorted by lowest ROI first to surface country-level weakness.',
+                        limit: 12,
+                      })}
+                      {renderAnalysisTable(lang === 'zh' ? '联赛级别维度' : 'League Levels', analysisLeagueLevelRows, {
+                        sortHint: lang === 'zh' ? '看一级/二级/低级/杯赛哪类在拖后腿。' : 'Check whether top/second/lower/cup segments are underperforming.',
+                        limit: 8,
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      {renderAnalysisTable(lang === 'zh' ? '下注比分维度' : 'Entry Score', analysisEntryScoreRows, {
+                        sortHint: lang === 'zh' ? '按 ROI 从高到低排序，适合判断哪些比分最该重点调参。' : 'Sorted by highest ROI first to highlight the best entry scores.',
+                        limit: 12,
+                      })}
+                      {renderAnalysisTable(lang === 'zh' ? '0-0 维度' : '0-0 Dimension', analysisZeroZeroRows, {
+                        sortHint: lang === 'zh' ? '快速比较 0-0 与非 0-0。' : 'Quick comparison between 0-0 and non-0-0.',
+                        limit: 4,
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                      {renderAnalysisTable(lang === 'zh' ? '下注分钟区间' : 'Entry Minute Buckets', analysisEntryMinuteRows, {
+                        sortHint: lang === 'zh' ? '找最稳定和最拖后腿的入场分钟段。' : 'Find the best and worst entry minute windows.',
+                        limit: 8,
+                      })}
+                      {renderAnalysisTable(lang === 'zh' ? '开盘大小球区间' : 'Opening O/U Buckets', analysisOpeningOuRows, {
+                        sortHint: lang === 'zh' ? '筛选赛前高进球先验比赛。' : 'Filters by pre-match total-goals prior.',
+                        limit: 8,
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                      {renderAnalysisTable(lang === 'zh' ? '开盘亚盘深浅' : 'Opening AH Depth', analysisOpeningAsianRows, {
+                        sortHint: lang === 'zh' ? '看强弱差结构是否在拖后腿。' : 'Check whether pre-match strength gaps are underperforming.',
+                        limit: 6,
+                      })}
+                      {renderAnalysisTable(lang === 'zh' ? '下注盘口区间' : 'Entry Line Buckets', analysisEntryLineRows, {
+                        sortHint: lang === 'zh' ? '看哪些绝杀盘口线本身在亏钱。' : 'Shows which killshot lines underperform.',
+                        limit: 6,
+                      })}
+                      {renderAnalysisTable(lang === 'zh' ? '下注赔率区间' : 'Entry Odds Buckets', analysisEntryOddsRows, {
+                        sortHint: lang === 'zh' ? '找当前价格甜区。' : 'Find the pricing sweet spot.',
+                        limit: 6,
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-6">
+                      {renderAnalysisTable(lang === 'zh' ? '相对开盘水位变化' : 'Odds Delta vs Opening', analysisOddsDeltaRows, {
+                        sortHint: lang === 'zh' ? '判断当前赔率是否已经被市场压坏。' : 'Shows whether the current price has already been compressed by the market.',
+                        limit: 6,
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ) : (

@@ -70,6 +70,7 @@ export interface StrategyConfig {
   enableTrailingStrategy?: boolean;
   enableLeadingStrategy?: boolean;
   leadingMaxGoals?: number;
+  leagueBlacklist?: string[];
   requireRedCardForOpponent?: boolean;
   trailingDurationRange?: [number, number]; // [min, max] minutes since falling behind
   resetTrailingDurationOnFavoriteGoal?: boolean;
