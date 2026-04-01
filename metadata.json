@@ -1,0 +1,5 @@
+{
+  "name": "Football Strategy Backtester",
+  "description": "A flexible backtesting system for football betting strategies based on Asian Handicap and live goal timings.",
+  "requestFramePermissions": []
+}

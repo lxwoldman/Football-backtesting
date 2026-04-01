@@ -1,0 +1,158 @@
+[
+  {
+    "id": "1774741533876-z7ky1l",
+    "name": "通用设置",
+    "config": {
+      "hdpMatrix": {
+        "0": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": true
+        },
+        "2": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "0.25": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "0.5": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "0.75": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": true
+        },
+        "1.25": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1.5": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1.75": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "2.25": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "2.5": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        }
+      },
+      "betTimeRange": [
+        75,
+        80
+      ],
+      "minXgDiff": 0,
+      "requireRedCardForOpponent": false,
+      "trailingDurationRange": [
+        0,
+        90
+      ],
+      "resetTrailingDurationOnFavoriteGoal": true,
+      "entryOddsRange": [
+        0.9,
+        1.2
+      ]
+    },
+    "createdAt": "2026-03-28T23:45:33.875Z",
+    "updatedAt": "2026-03-31T01:24:14.999Z"
+  },
+  {
+    "id": "1774945734358-qtdp1q",
+    "name": "SSS",
+    "config": {
+      "hdpMatrix": {
+        "0": {
+          "enabled": false,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "2": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "0.25": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "0.5": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "0.75": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1.25": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1.5": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "1.75": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "2.25": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        },
+        "2.5": {
+          "enabled": true,
+          "trailingGoals": 0,
+          "allowFavoriteToScore": false
+        }
+      },
+      "requireRedCardForOpponent": false,
+      "trailingDurationRange": [
+        0,
+        90
+      ],
+      "resetTrailingDurationOnFavoriteGoal": false,
+      "entryOddsRange": [
+        1,
+        1.1
+      ],
+      "asianReference": "opening"
+    },
+    "createdAt": "2026-03-31T08:28:54.358Z",
+    "updatedAt": "2026-03-31T08:28:54.358Z"
+  }
+]
